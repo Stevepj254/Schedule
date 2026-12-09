@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Timetable</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 0; background: #f4f6f8; color: #1b1f23; }
+  header { background: #1f3a5f; color: #fff; padding: 16px; }
+  main { max-width: 960px; margin: auto; padding: 16px; }
+  h2 { margin: 24px 0 8px; }
+  .banner { background: #e3f2fd; border-left: 5px solid #1565c0; padding: 10px 14px; border-radius: 6px; }
+  .card { background: #fff; border-radius: 10px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .slot { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; }
+  .slot:last-child { border-bottom: none; }
+  .info { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .time { min-width: 110px; font-weight: 600; font-size: 14px; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 10px; color: #fff; }
+  .class { background: #5b6b7b; }
+  .course { background: #2e7d32; }
+  .code { background: #1565c0; }
+  .rest { background: #8d6e63; }
+  table { border-collapse: collapse; width: 100%; background: #fff; font-size: 14px; }
+  th, td { border: 1px solid #ddd; padding: 6px 10px; vertical-align: top; }
+  th { background: #e8edf3; text-align: left; }
+  td.today { background: #fff8e1; }
+  .wrap { overflow-x: auto; }
+  .done { text-decoration: line-through; opacity: .55; }
+  .note { font-size: 13px; color: #555; }
+  .road { padding: 6px 0; border-bottom: 1px solid #eee; }
+  .road:last-child { border-bottom: none; }
+  .road.now { background: #fff8e1; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1 style="margin:0;font-size:22px">My Timetable</h1>
+  <div id="todayLabel"></div>
+</header>
+<main>
+  <div class="banner" id="banner"></div>
+
+  <h2>Today</h2>
+  <div class="card" id="today"></div>
+
+  <div id="roadmapSection"></div>
+
+  <h2>Full week</h2>
+  <div class="wrap"><table id="week"></table></div>
+
+  <p class="note">To change the plan, edit the section marked "EDIT THIS SECTION" inside the script, save, and refresh the page.</p>
+</main>
+
+<script>
+// ============ EDIT THIS SECTION ============
+
+// Important dates (format: YYYY-MM-DD)
+const SEMESTER_END = "2026-12-18";   // last day of classes
+const HOLIDAY_START = "2026-12-21";  // Monday when the holiday programme starts
+const HOLIDAY_END = "2027-02-28";    // last day of the holiday
+
+// Lesson times
+const CLASS_TIMES = ["07:00-10:00", "10:00-13:00", "14:00-17:00"];
+
+// Your units: first, second and third lesson of each day (null = no lesson)
+const UNITS = {
+  Monday:    [null, "Engineering Drawing", null],
+  Tuesday:   ["Chemistry", "Pure Mathematics", "Communication Skills (Online)"],
+  Wednesday: ["Applied Mathematics", "Development Studies (Online)", "HIV/AIDS"],
+  Thursday:  ["Chemistry (Practical)", "Physics for Technology", "Mechanical (Practical)"],
+  Friday:    ["Physics (Practical)", "Mechanical Workshop", null]
+};
+
+// Evening study times on school days
+const EVENING = { course: "19:00-20:00", code: "20:15-21:00" };
+
+// What to do in the evening programming slot each school day
+const PROGRAMMING = {
+  Monday:    "JavaScript: learn one new topic",
+  Tuesday:   "JavaScript: practise exercises on Monday's topic",
+  Wednesday: "JavaScript: learn one new topic",
+  Thursday:  "JavaScript: practise exercises on Wednesday's topic",
+  Friday:    "JavaScript: build or improve a small project"
+};
+
+// Extra programming time on days with free afternoons
+const EXTRA = {
+  Monday: [{ time: "14:00-16:00", type: "code", text: "Programming: project time (free afternoon)" }],
+  Friday: [{ time: "14:00-16:00", type: "code", text: "Programming: project time (free afternoon)" }]
+};
+
+// Semester weekends
+const SEM_SATURDAY = [
+  { time: "09:00-11:00", type: "course", text: "Assignments and catch-up on your hardest unit" },
+  { time: "11:15-11:45", type: "code",   text: "Optional: light coding review" },
+  { time: "Afternoon",   type: "rest",   text: "Free time and rest" }
+];
+const SEM_SUNDAY = [
+  { time: "09:00-10:30", type: "course", text: "Weekly review of all units and finish assignments" },
+  { time: "10:45-12:45", type: "code",   text: "Programming: learn a new topic" },
+  { time: "12:45-14:00", type: "rest",   text: "Lunch and rest" },
+  { time: "14:00-16:00", type: "code",   text: "Programming: work on a project" },
+  { time: "16:00-16:15", type: "course", text: "Plan the week: note tests and deadlines" }
+];
+
+// Holiday days (Monday to Friday are the same)
+const HOL_WEEKDAY = [
+  { time: "09:00-11:00", type: "code",   text: "Programming: learn the week's topic" },
+  { time: "11:15-12:15", type: "code",   text: "Programming: exercises on the topic" },
+  { time: "12:15-14:00", type: "rest",   text: "Lunch and rest" },
+  { time: "14:00-16:00", type: "code",   text: "Programming: build the week's project" },
+  { time: "16:30-17:30", type: "course", text: "Keep foundations fresh: maths and physics practice problems" }
+];
+const HOL_SATURDAY = [
+  { time: "09:00-11:00", type: "code", text: "Finish the week's project and save it to GitHub" },
+  { time: "Afternoon",   type: "rest", text: "Free time and rest" }
+];
+const HOL_SUNDAY = [
+  { time: "10:00-10:30", type: "course", text: "Weekly review: what did I learn? Plan next week" },
+  { time: "Rest of day", type: "rest",   text: "Rest completely" }
+];
+
+// Holiday roadmap
+const ROADMAP = [
+  { from: 1, to: 4,  text: "JavaScript: finish fundamentals, then basic Node.js and a small web page" },
+  { from: 5, to: 7,  text: "Python: syntax, lists, dictionaries, files, then NumPy and Matplotlib" },
+  { from: 8, to: 9,  text: "C and Arduino: use the Wokwi simulator, blink LEDs and read a sensor" },
+  { from: 10, to: 10, text: "Mini-project combining what you learned, save to GitHub, prepare new semester timetable" }
+];
+
+// ============ END OF EDIT SECTION ============
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+const ORDER = WEEKDAYS.concat(["Saturday", "Sunday"]);
+const LABELS = { class: "Class", course: "Course study", code: "Programming", rest: "Rest" };
+
+function parseISO(s) {
+  const p = s.split("-");
+  return new Date(+p[0], +p[1] - 1, +p[2]);
+}
+
+function semesterDay(day) {
+  const units = UNITS[day];
+  const slots = [];
+  units.forEach(function (u, i) {
+    if (u) slots.push({ time: CLASS_TIMES[i], type: "class", text: u });
+  });
+  (EXTRA[day] || []).forEach(function (s) { slots.push(s); });
+  slots.push({ time: EVENING.course, type: "course",
+               text: "Revise today's notes: " + units.filter(Boolean).join(", ") });
+  slots.push({ time: EVENING.code, type: "code", text: PROGRAMMING[day] });
+  slots.sort(function (a, b) { return a.time.localeCompare(b.time); });
+  return slots;
+}
+
+const SEM_PLAN = {};
+const HOL_PLAN = {};
+WEEKDAYS.forEach(function (d) {
+  SEM_PLAN[d] = semesterDay(d);
+  HOL_PLAN[d] = HOL_WEEKDAY;
+});
+SEM_PLAN.Saturday = SEM_SATURDAY;
+SEM_PLAN.Sunday = SEM_SUNDAY;
+HOL_PLAN.Saturday = HOL_SATURDAY;
+HOL_PLAN.Sunday = HOL_SUNDAY;
+
+const now = new Date();
+const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const todayName = dayNames[now.getDay()];
+const iso = now.getFullYear() + "-" +
+  String(now.getMonth() + 1).padStart(2, "0") + "-" +
+  String(now.getDate()).padStart(2, "0");
+
+// Work out which phase we are in
+let phase = "semester";
+if (iso > SEMESTER_END && iso <= HOLIDAY_END) phase = "holiday";
+else if (iso > HOLIDAY_END) phase = "newsem";
+const plan = phase === "holiday" ? HOL_PLAN : SEM_PLAN;
+
+// Holiday week number (1 to 10)
+const daysIn = Math.round((todayDate - parseISO(HOLIDAY_START)) / 86400000);
+const holWeek = Math.min(10, Math.max(1, Math.floor(daysIn / 7) + 1));
+
+// Banner text
+const banner = document.getElementById("banner");
+if (phase === "semester") {
+  banner.textContent = "Semester time: classes run until " + SEMESTER_END +
+    ". Then the 10-week holiday programme begins.";
+} else if (phase === "holiday") {
+  banner.textContent = "Holiday week " + holWeek + " of 10. Use this time to build your programming foundation, and rest on Sundays.";
+} else {
+  banner.textContent = "The new semester should have started. Update the dates, CLASS_TIMES and UNITS at the top of the script.";
+}
+
+document.getElementById("todayLabel").textContent = now.toDateString();
+
+function isDone(key) {
+  try { return localStorage.getItem(key) === "1"; } catch (e) { return false; }
+}
+function setDone(key, value) {
+  try { localStorage.setItem(key, value ? "1" : "0"); } catch (e) {}
+}
+function slotHtml(s) {
+  return '<span class="time">' + s.time + '</span>' +
+         '<span class="tag ' + s.type + '">' + LABELS[s.type] + '</span>' +
+         '<span>' + s.text + '</span>';
+}
+
+// Today's checklist
+const todayBox = document.getElementById("today");
+plan[todayName].forEach(function (s, i) {
+  const key = "tt-" + iso + "-" + i;
+  const row = document.createElement("label");
+  row.className = "slot";
+  row.innerHTML = '<input type="checkbox"><span class="info">' + slotHtml(s) + '</span>';
+  const box = row.querySelector("input");
+  const info = row.querySelector(".info");
+  box.checked = isDone(key);
+  info.classList.toggle("done", box.checked);
+  box.addEventListener("change", function () {
+    setDone(key, box.checked);
+    info.classList.toggle("done", box.checked);
+  });
+  todayBox.appendChild(row);
+});
+
+// Holiday roadmap
+if (phase === "holiday") {
+  document.getElementById("roadmapSection").innerHTML =
+    "<h2>Holiday roadmap</h2><div class='card'>" +
+    ROADMAP.map(function (r) {
+      const label = r.from === r.to ? "Week " + r.from : "Weeks " + r.from + " to " + r.to;
+      const now = holWeek >= r.from && holWeek <= r.to ? " now" : "";
+      return "<div class='road" + now + "'>" + label + ": " + r.text + "</div>";
+    }).join("") + "</div>";
+}
+
+// Full week table
+document.getElementById("week").innerHTML =
+  "<tr><th>Day</th><th>Schedule</th></tr>" +
+  ORDER.map(function (day) {
+    const cls = day === todayName ? "today" : "";
+    return '<tr><td class="' + cls + '"><b>' + day + '</b></td><td class="' + cls + '">' +
+      plan[day].map(function (s) { return '<div class="slot">' + slotHtml(s) + '</div>'; }).join("") +
+      '</td></tr>';
+  }).join("");
+</script>
+</body>
+</html>
